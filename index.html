@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSET Zone Checker</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #1a1f2e 0%, #16213e 100%);
+      border-bottom: 1px solid #2d3748;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+    }
+
+    header .logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, #4f8ef7, #7c3aed);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #4f8ef7, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    header p {
+      font-size: 0.78rem;
+      color: #718096;
+      margin-top: 1px;
+    }
+
+    .header-hint {
+      margin-left: auto;
+      font-size: 0.76rem;
+      color: #4a5568;
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      padding: 5px 12px;
+      border-radius: 20px;
+    }
+
+    /* ── Map ── */
+    #map {
+      flex: 1;
+      width: 100%;
+    }
+
+    /* ── Loading overlay ── */
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(15, 17, 23, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      backdrop-filter: blur(4px);
+      transition: opacity 0.4s ease;
+    }
+
+    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid #2d3748;
+      border-top-color: #4f8ef7;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text { color: #a0aec0; font-size: 0.9rem; }
+    .loading-sub  { color: #4a5568; font-size: 0.78rem; }
+
+    /* ── Modal ── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(0,0,0,0.55);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-backdrop.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .modal {
+      background: linear-gradient(160deg, #1a1f2e 0%, #16213e 100%);
+      border: 1px solid #2d3748;
+      border-radius: 16px;
+      padding: 28px 32px;
+      min-width: 320px;
+      max-width: 480px;
+      width: calc(100vw - 40px);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04);
+      transform: translateY(8px) scale(0.97);
+      transition: transform 0.22s ease, opacity 0.2s ease;
+    }
+
+    .modal-backdrop.visible .modal {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .modal-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .modal-icon.inside  { background: rgba(79, 142, 247, 0.18); }
+    .modal-icon.outside { background: rgba(113, 128, 150, 0.2); }
+
+    .modal-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    .modal-subtitle {
+      font-size: 0.75rem;
+      color: #718096;
+      margin-top: 2px;
+    }
+
+    .layer-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+
+    .layer-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.875rem;
+      color: #cbd5e0;
+      animation: fadeSlideIn 0.18s ease both;
+    }
+
+    .layer-list li:nth-child(1) { animation-delay: 0.03s; }
+    .layer-list li:nth-child(2) { animation-delay: 0.07s; }
+    .layer-list li:nth-child(3) { animation-delay: 0.11s; }
+    .layer-list li:nth-child(4) { animation-delay: 0.15s; }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .layer-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .outside-msg {
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(113, 128, 150, 0.1);
+      border: 1px solid rgba(113, 128, 150, 0.2);
+      color: #a0aec0;
+      font-size: 0.875rem;
+      margin-bottom: 22px;
+    }
+
+    .modal-close-btn {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4f8ef7, #7c3aed);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    .modal-close-btn:hover  { opacity: 0.88; }
+    .modal-close-btn:active { transform: scale(0.98); }
+
+    /* ── Leaflet overrides for dark theme ── */
+    .leaflet-control-attribution {
+      background: rgba(15,17,23,0.75) !important;
+      color: #4a5568 !important;
+    }
+    .leaflet-control-attribution a { color: #4f8ef7 !important; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">🗺️</div>
+    <div>
+      <h1>OSET Zone Checker</h1>
+      <p>Click anywhere on the map to check zone membership</p>
+    </div>
+    <span class="header-hint">📍 Click the map</span>
+  </header>
+
+  <div id="map"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <div class="loading-text">Loading zone layers…</div>
+    <div class="loading-sub">Parsing KMZ / KML data</div>
+  </div>
+
+  <!-- Result Modal -->
+  <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-icon" id="modal-icon">📍</div>
+        <div>
+          <div class="modal-title" id="modal-title">Zone Result</div>
+          <div class="modal-subtitle" id="modal-subtitle">Click location analysis</div>
+        </div>
+      </div>
+      <div id="modal-body"></div>
+      <button class="modal-close-btn" id="modal-close-btn">Close</button>
+    </div>
+  </div>
+
+  <!-- CDN Libraries -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://unpkg.com/@mapbox/togeojson@0.16.0/togeojson.js"></script>
+  <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
+  <script src="map.js"></script>
+</body>
+</html>
