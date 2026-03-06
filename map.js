@@ -18,7 +18,7 @@ const LAYER_CONFIG = [
   {
     file: 'LakesBuffer.kmz',
     name: 'Lakes Buffer',
-    color: '#4f8ef7',       // blue
+    color: '#29dd19ff',       // blue
   },
   {
     file: 'LakesCatchmemts.kmz',
@@ -61,12 +61,12 @@ let clickMarker = null;    // The temporary pin dropped on click
 /* ─────────────────────────────────────────────
    Modal helpers
 ───────────────────────────────────────────── */
-const backdrop  = document.getElementById('modal-backdrop');
+const backdrop = document.getElementById('modal-backdrop');
 const modalIcon = document.getElementById('modal-icon');
-const modalTitle    = document.getElementById('modal-title');
+const modalTitle = document.getElementById('modal-title');
 const modalSubtitle = document.getElementById('modal-subtitle');
-const modalBody     = document.getElementById('modal-body');
-const closeBtn      = document.getElementById('modal-close-btn');
+const modalBody = document.getElementById('modal-body');
+const closeBtn = document.getElementById('modal-close-btn');
 
 function openModal(hits, latlng) {
   const coordStr = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
@@ -150,8 +150,8 @@ async function loadKmz(url) {
   if (!kmlFile) throw new Error(`No KML found inside ${url}`);
 
   const kmlText = await kmlFile.async('string');
-  const parser  = new DOMParser();
-  const kmlDom  = parser.parseFromString(kmlText, 'text/xml');
+  const parser = new DOMParser();
+  const kmlDom = parser.parseFromString(kmlText, 'text/xml');
 
   return toGeoJSON.kml(kmlDom);
 }
@@ -168,10 +168,15 @@ function addGeoJsonLayer(geojson, config) {
       fillColor: config.color,
       fillOpacity: 0.12,
     }),
-    // Ignore non-polygon geometry types (points, lines) gracefully
+    // Allow Polygon, MultiPolygon, and GeometryCollection (which may contain polygons)
     filter: feature =>
       feature.geometry &&
-      ['Polygon', 'MultiPolygon'].includes(feature.geometry.type),
+      (
+        ['Polygon', 'MultiPolygon'].includes(feature.geometry.type) ||
+        (feature.geometry.type === 'GeometryCollection' &&
+          feature.geometry.geometries.some(g =>
+            ['Polygon', 'MultiPolygon'].includes(g.type)))
+      ),
     onEachFeature: (feature, layer) => {
       // Tooltip showing the feature's name if it has one
       const label =
@@ -183,9 +188,9 @@ function addGeoJsonLayer(geojson, config) {
   }).addTo(map);
 
   loadedLayers.push({
-    name:         config.name,
-    color:        config.color,
-    geojsonData:  geojson,
+    name: config.name,
+    color: config.color,
+    geojsonData: geojson,
     leafletLayer,
   });
 
@@ -210,6 +215,17 @@ function getHitLayers(latlng) {
         } catch (_) {
           return false;
         }
+      }
+      // GeometryCollection: check each inner polygon geometry
+      if (type === 'GeometryCollection') {
+        return feature.geometry.geometries.some(geom => {
+          if (!['Polygon', 'MultiPolygon'].includes(geom.type)) return false;
+          try {
+            return turf.booleanPointInPolygon(point, turf.feature(geom));
+          } catch (_) {
+            return false;
+          }
+        });
       }
       return false;
     });
@@ -243,18 +259,18 @@ map.on('click', e => {
    Initialise – load all KMZ layers
 ───────────────────────────────────────────── */
 async function init() {
-  const overlay   = document.getElementById('loading-overlay');
+  const overlay = document.getElementById('loading-overlay');
   const loadingSub = overlay.querySelector('.loading-sub');
 
   const bounds = L.latLngBounds();
   let anyBounds = false;
-  const errors  = [];
+  const errors = [];
 
   for (const config of LAYER_CONFIG) {
     loadingSub.textContent = `Loading ${config.name}…`;
     try {
       const geojson = await loadKmz(config.file);
-      const layer   = addGeoJsonLayer(geojson, config);
+      const layer = addGeoJsonLayer(geojson, config);
 
       // Extend the auto-fit bounds
       if (layer.getBounds && layer.getBounds().isValid()) {
